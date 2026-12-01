@@ -1,5 +1,7 @@
 import argparse
 import csv
+import html
+import re
 from datetime import date
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -14,6 +16,21 @@ def fmt_inr(val: float) -> str:
     if val >= 1e5:
         return f"Rs. {val / 1e5:.1f} L"
     return f"Rs. {val:,.0f}"
+
+
+def resolve_listing_url(row: dict) -> str:
+    direct_url = (row.get("listing_url") or row.get("Property URL") or row.get("url") or "").strip()
+    if direct_url.startswith(("http://", "https://")):
+        return direct_url
+
+    portal = (row.get("source_portal") or "").strip().lower()
+    bldg = (row.get("building_name") or "").strip()
+    if portal == "magicbricks":
+        match = re.search(r"#(\d+)$", bldg)
+        if match:
+            hex_id = f"MB{match.group(1)}".encode("ascii").hex()
+            return f"https://www.magicbricks.com/propertyDetails/property-detail&id={hex_id}"
+    return ""
 
 
 def build_pdf(csv_path: str, out_pdf: str, max_rows: int = 12) -> None:
@@ -39,6 +56,14 @@ def build_pdf(csv_path: str, out_pdf: str, max_rows: int = 12) -> None:
     styles = getSampleStyleSheet()
     cell_style = ParagraphStyle("Cell", parent=styles["Normal"], fontName="Helvetica", fontSize=8, leading=10)
     bold_cell = ParagraphStyle("BoldCell", parent=cell_style, fontName="Helvetica-Bold")
+    link_style = ParagraphStyle(
+        "LinkCell",
+        parent=cell_style,
+        fontName="Helvetica-Bold",
+        fontSize=7.5,
+        textColor=colors.HexColor("#1D4ED8"),
+        alignment=1,
+    )
 
     story = []
 
@@ -87,7 +112,7 @@ def build_pdf(csv_path: str, out_pdf: str, max_rows: int = 12) -> None:
 
     # Main Outlier Table (Total width = 174mm)
     table_data = [[
-        "Building / Project", "Config", "Carpet\n(sqft)", "Asking\nPrice", "Ask\nPPSF", "Median\nPPSF", "Spread"
+        "Building / Project", "Config", "Carpet\n(sqft)", "Asking\nPrice", "Ask\nPPSF", "Median\nPPSF", "Spread", "Link"
     ]]
     for r in rows:
         bldg = (r.get("building_name") or "Unlisted Project").strip()
@@ -97,6 +122,14 @@ def build_pdf(csv_path: str, out_pdf: str, max_rows: int = 12) -> None:
         ppsf = f"{float(r['price_per_sqft']):,.0f}" if r.get("price_per_sqft") else "-"
         bench = f"{float(r['benchmark_ppsf']):,.0f}" if r.get("benchmark_ppsf") else "-"
         delta = f"{float(r['delta_pct']):.1f}%" if r.get("delta_pct") else "-"
+
+        url = resolve_listing_url(r)
+        link_cell = (
+            Paragraph(f'<a href="{html.escape(url, quote=True)}"><u>Open</u></a>', link_style)
+            if url
+            else "-"
+        )
+
         table_data.append([
             Paragraph(bldg, bold_cell),
             Paragraph(cfg, cell_style),
@@ -105,16 +138,22 @@ def build_pdf(csv_path: str, out_pdf: str, max_rows: int = 12) -> None:
             ppsf,
             bench,
             delta,
+            link_cell,
         ])
 
-    tbl = Table(table_data, colWidths=[52 * mm, 16 * mm, 18 * mm, 24 * mm, 21 * mm, 22 * mm, 21 * mm], repeatRows=1)
+    tbl = Table(
+        table_data,
+        colWidths=[45 * mm, 15 * mm, 16 * mm, 23 * mm, 20 * mm, 21 * mm, 21 * mm, 13 * mm],
+        repeatRows=1,
+    )
     tbl.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1E293B")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
         ("FONTSIZE", (0, 0), (-1, 0), 7.5),
-        ("ALIGN", (2, 0), (-1, -1), "RIGHT"),
+        ("ALIGN", (2, 0), (6, -1), "RIGHT"),
         ("ALIGN", (0, 0), (1, -1), "LEFT"),
+        ("ALIGN", (7, 0), (7, -1), "CENTER"),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("FONTNAME", (0, 1), (-1, -1), "Helvetica"),
         ("FONTSIZE", (0, 1), (-1, -1), 8),
@@ -125,8 +164,8 @@ def build_pdf(csv_path: str, out_pdf: str, max_rows: int = 12) -> None:
         ("INNERGRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#CBD5E1")),
         ("TOPPADDING", (0, 0), (-1, -1), 5),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-        ("LEFTPADDING", (0, 0), (-1, -1), 5),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
     ]))
     story.extend([tbl, Spacer(1, 5 * mm)])
 

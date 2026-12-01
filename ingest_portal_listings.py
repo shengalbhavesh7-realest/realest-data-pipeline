@@ -12,6 +12,7 @@ COLUMN_ALIASES = {
     "config_type": ["config_type", "configuration", "config", "bhk", "beds", "bedrooms", "type"],
     "carpet_area_sqft": ["carpet_area_sqft", "carpet area", "carpet area(sq.ft)", "area", "size", "sqft", "area_sqft"],
     "asking_price": ["asking_price", "asking price", "asking price(rs.)", "price", "amount"],
+    "listing_url": ["listing_url", "property url", "url", "link", "property_url"],
 }
 
 
@@ -154,6 +155,13 @@ def ingest_csv(csv_path: str, portal: str, city: str, micro_market: str, currenc
             skipped_db_dup += 1
             continue
 
+        raw_url = (
+            str(row[cols["listing_url"]]).strip()
+            if cols.get("listing_url") and pd.notna(row[cols["listing_url"]])
+            else ""
+        )
+        listing_url = raw_url if raw_url.startswith(("http://", "https://")) else None
+
         ppsf = round(price / area, 2)
         clean_rows.append({
             "source_portal": portal.strip()[:50],
@@ -165,6 +173,7 @@ def ingest_csv(csv_path: str, portal: str, city: str, micro_market: str, currenc
             "asking_price": price,
             "currency": currency.strip().upper(),
             "price_per_sqft": ppsf,
+            "listing_url": listing_url,
         })
 
     print("=" * 64)

@@ -11,7 +11,7 @@ def fetch_market_comps(city: str | None, micro_market: str | None) -> pd.DataFra
     supabase = create_client(os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_KEY"))
     query = supabase.table("market_comps").select(
         "source_portal, city, micro_market, building_name, config_type, "
-        "carpet_area_sqft, asking_price, currency, price_per_sqft"
+        "carpet_area_sqft, asking_price, currency, price_per_sqft, listing_url"
     )
     if city:
         query = query.ilike("city", city.strip())
@@ -121,7 +121,7 @@ def run_shortlist(
         export_cols = [
             "micro_market", "building_name", "config_type", "carpet_area_sqft",
             "currency", "asking_price", "price_per_sqft", "benchmark_ppsf",
-            "delta_pct", "value_gap", "bench_basis", "source_portal",
+            "delta_pct", "value_gap", "bench_basis", "source_portal", "listing_url",
         ]
         shortlist[export_cols].to_csv(export_path, index=False)
         print(f"Exported {len(shortlist)} shortlisted rows to {export_path}")
